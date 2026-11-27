@@ -507,7 +507,7 @@ function staffTab(){
   h+=`<div class="note">${addHelp()}</div><h2>עובדים פעילים (${act.length})</h2><div class="grid">`;
   const dup=new Set(S.staff.map(s=>String(s.name).trim()).filter((n,i,a)=>a.indexOf(n)!==i));
   const card=s=>{const a=S.accts[s.id]||{},ul=(a.unlock||{})[S.wk],wks=Object.keys((S.availAll[s.id]||{}).weeks||{}).length,ed=S.edit===s.id,f=S.form;
-    return `<div class="card"><div class="hd"><b>${esc(s.name)}${s.own?' <span class="tag">בעל האתר</span>':s.role==='manager'?' <span class="tag">מנהל</span>':''}${dup.has(String(s.name).trim())?' <span class="flag">שם כפול</span>':''}</b><span class="mute">${esc(s.phone||'אין טלפון')}</span></div>
+    return `<div class="card"><div class="hd"><b>${esc(s.name)}${s.role==='manager'?' <span class="tag">מנהל</span>':''}${dup.has(String(s.name).trim())?' <span class="flag">שם כפול</span>':''}</b><span class="mute">${esc(s.phone||'אין טלפון')}</span></div>
     <div class="mute" style="font-size:14px">נרשם ${fmtT(s.t)} · הגיש ב-${wks} שבועות</div>
     ${ed?`<label>שם<input id="ed_name" value="${esc(f.ed_name??s.name)}"></label><label>טלפון<input id="ed_phone" inputmode="tel" value="${esc(f.ed_phone??(s.phone||''))}"></label><div class="chips"><button class="pri" data-act="saveStaff" data-e="${s.id}">שמירה</button><button data-act="editStaff" data-e="">ביטול</button></div>`:
     `<div class="chips"><button data-act="editStaff" data-e="${s.id}">עריכה</button>
