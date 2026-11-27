@@ -7,6 +7,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 
 <meta name="theme-color" content="#3d1c0e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="רונצ׳ סידור">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@500;700&family=Assistant:wght@400;600;700&display=swap" rel="stylesheet">
@@ -71,7 +76,7 @@ textarea{min-height:76px}
 .sec.m{background:var(--wheatS)}.sec.e{background:var(--duskS)}
 .slot{display:grid;grid-template-columns:96px minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed var(--line)}
 .slot:last-child{border-bottom:0}
-.slot .t{font:500 15px Rubik,sans-serif;white-space:nowrap;direction:ltr;text-align:right}
+.slot .t{font:500 15px Rubik,sans-serif;direction:ltr;text-align:right;overflow-wrap:anywhere;line-height:1.25}
 .slot .nm{font-weight:700}
 .slot.me .nm{background:var(--wheat);color:#2b1d14;border-radius:8px;padding:0 8px;justify-self:start}
 .slot select{margin:0;min-height:40px;padding:6px 8px;font-size:15px}
@@ -86,7 +91,11 @@ textarea{min-height:76px}
 .steps{display:flex;gap:14px;flex-wrap:wrap}
 .step{display:flex;align-items:center;gap:6px;font-weight:600}
 .step button{width:44px;padding:0;font-size:20px}
-.step output{min-width:28px;text-align:center;font:700 20px Rubik,sans-serif}
+.step output{min-width:28px;text-align:center;font:700 20px Rubik,sans-serif;white-space:nowrap}
+.step output{display:inline-block;flex:none}
+#app bdi{white-space:nowrap}
+.slot .t bdi{white-space:normal}
+.chip.wrap{white-space:normal;text-align:start;border-radius:16px;line-height:1.35}
 .bar{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:12px max(5vw,16px);display:flex;gap:10px;flex-wrap:wrap;align-items:center;z-index:2}
 .bar.fix{position:fixed;left:0;right:0;bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom));transform:translateZ(0);box-shadow:0 -6px 16px rgba(0,0,0,.25)}
 .barpad{height:150px}
@@ -165,6 +174,7 @@ const fri=d=>+d===5&&S.cfg.friShort!==false;
 const dayOpts=d=>{d=+d;const o=[];if(isWork(d)){if(fri(d)){if(bakeOn())o.push('a630');o.push('mor')}else{if(bakeOn())o.push('a630');o.push('mor','e330','e430')}}if(d===6&&msOn())o.push('mss');return o};
 const mSlots=d=>fri(d)?['m7','m830']:['m7','m830',...(S.cfg.m10?['m10']:[])];
 const maxOff=()=>Math.max(0,+(S.cfg.maxOff??3));
+const maxWeek=()=>Math.max(0,+(S.cfg.maxWeek||0));
 const offEx=wk=>!!((S.acct.offEx||{})[wk]);
 const raw=(p,d)=>{const v=(p||{})[d];return Array.isArray(v)?v:(v?[v]:[])};
 const offDays=(picks,leaveDates)=>S.cfg.days.map(Number).filter(d=>raw(picks,d).length&&!pk(picks,d).length&&!leaveDates.has(addDays(S.wk,d)));
@@ -281,6 +291,7 @@ function render(){
     h+=header();
     if(S.msg)h+=`<div class="band" style="padding-bottom:0"><p class="err">${esc(S.msg)}</p></div>`;
     h+=S.mode==='mgr'?mgr():emp()}
+  h=h.replace(/(\d\d:\d\d(?:\/\d\d:\d\d)?–\d\d:\d\d(?:\/\d\d:\d\d)?)(?![^<]*<\/(?:option|textarea)>)(?=[^<>]*(?:<|$))/g,m=>'<bdi dir="ltr">'+m.replace(/\//g,'/<wbr>')+'</bdi>');
   $('#app').innerHTML=h;
   {const b=document.querySelector('.bar.fix'),p=document.querySelector('.barpad');if(b&&p&&p.style)p.style.height=(b.offsetHeight+16)+'px'}
   if(aid){const n=document.getElementById(aid);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}}
@@ -318,7 +329,7 @@ function authScreen(){const f=S.form,m=S.auth;
    <label>סיסמה${m==='signup'?' (לפחות 6 תווים)':''}<input id="auPass" type="password" autocomplete="${m==='signup'?'new-password':'current-password'}" value="${esc(f.auPass||'')}"></label>
    ${S.msg?`<p class="err">${esc(S.msg)}</p>`:''}<button class="pri" data-act="${m==='signup'?'signup':'login'}">${m==='signup'?'הרשמה':'כניסה'}</button>
    ${m==='login'?' <button class="ghost" data-act="authm" data-v="forgot">שכחתי סיסמה</button>':''}
-   <p class="mute" style="margin-top:20px">שומרים את הקישור הזה בטלפון, ונכנסים ממנו כל שבוע.</p></div>`}
+   <p class="mute" style="margin-top:20px">טיפ: הוסיפו את האתר למסך הבית והוא ייפתח כמו אפליקציה. באייפון: כפתור השיתוף ← "הוסף למסך הבית". באנדרואיד: ⋮ ← "הוספה למסך הבית".</p></div>`}
 function recoveryForm(){return `<div class="band narrow"><h2>בחירת סיסמה חדשה</h2><label>סיסמה חדשה<input id="newPass" type="password" autocomplete="new-password" value="${esc(S.form.newPass||'')}"></label><button class="pri" data-act="setPass">שמירה</button></div>`}
 function getPicks(){if(S.pick)return S.pick;const x=(S.avail.weeks||{})[S.wk];return (x&&x.picks)||{}}
 function canEditWk(wk){return !isLockedWk(wk)||!!((S.acct.unlock||{})[wk])}
@@ -397,7 +408,8 @@ function dash(){
   h+=`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start">`;
   h+=`<div class="card"><div class="hd"><h3 style="margin:0">התראות חדשות (${nw.length})</h3>${nw.length?'<button class="x" data-act="seen">סימון כנקרא</button>':''}</div>${ev.slice(0,12).map(e=>evRow(e,e.t>S.seen)).join('')||'<p class="mute">אין עדיין פעילות.</p>'}</div>`;
   const rem=`שלום, עדיין לא הגשת את הזמינות שלך לשבוע הבא. יש להשלים את ההגשה עד יום רביעי בשעה 13:00.`;
-  h+=`<div class="card"><h3 style="margin:0">לא הגישו לשבוע ${short(ow)}</h3><p class="mute" style="margin:0">תזכורת לא נשלחת לבד. הכפתור פותח וואטסאפ עם הודעה מוכנה, ואתה לוחץ שלח.</p>${not.map(s=>`<div class="list"><div class="it"><b>${esc(s.name)}</b>${waBtn(s.phone,rem,'תזכורת בוואטסאפ')||'<span class="mute">אין טלפון</span>'}</div></div>`).join('')||'<p class="ok">כולם הגישו.</p>'}</div></div>`;
+  const grp=`תזכורת: ההגשה של הזמינות לשבוע ${fmtD(ow)} נסגרת ביום רביעי ${fmtD(deadline(ow))} בשעה 13:00.\nעוד לא הגישו: ${not.map(s=>s.name).join(', ')}.\nמגישים כאן: ${location.origin+location.pathname}`;
+  h+=`<div class="card"><h3 style="margin:0">לא הגישו לשבוע ${short(ow)}</h3><p class="mute" style="margin:0">תזכורת לא נשלחת לבד. הכפתור פותח וואטסאפ עם הודעה מוכנה, ואתה לוחץ שלח.</p>${not.length?`<div class="chips" style="margin:10px 0"><a class="wa" href="https://wa.me/?text=${encodeURIComponent(grp)}" target="_blank" rel="noopener">הודעה לקבוצה בוואטסאפ (${not.length})</a><button data-act="copyTxt" data-v="${esc(grp)}">העתקת ההודעה</button></div>`:''}${not.map(s=>`<div class="list"><div class="it"><b>${esc(s.name)}</b>${waBtn(s.phone,rem,'תזכורת בוואטסאפ')||'<span class="mute">אין טלפון</span>'}</div></div>`).join('')||'<p class="ok">כולם הגישו.</p>'}</div></div>`;
   const up=upcoming(),dirty=unpubDirty(up);if(dirty)h+=`<div class="warn" style="margin-top:16px"><b>יש שינויים בסידור של שבוע ${short(up)} שהעובדים עוד לא רואים.</b> <button class="x" data-act="goSched" data-v="${up}">לסידור</button></div>`;
   if(!st.length)h+=`<div class="note" style="margin-top:16px">עוד אין עובדים רשומים. ${addHelp()}</div>`;
   return h+'</div>'}
@@ -537,8 +549,8 @@ function histTab(){
 function setTab(){
   const c=S.cfg;
   return `<h2>ימי עבודה</h2><div class="chips" style="margin-bottom:22px">${DAYS.map((n,i)=>`<button class="chip m ${c.days.map(Number).includes(i)?'on':''}" data-act="day" data-d="${i}">${n}</button>`).join('')}</div>
-  <h2>משמרות</h2><div class="steps" style="margin-bottom:10px"><div class="step"><span>מקסימום ימים "לא זמין" בשבוע</span><button data-act="maxOff" data-n="-1">−</button><output>${maxOff()}</output><button data-act="maxOff" data-n="1">+</button></div></div><div class="steps" style="margin-bottom:10px"><div class="step"><span>עובדים בערב</span><button data-act="ev" data-n="-1">−</button><output>${c.ev}</output><button data-act="ev" data-n="1">+</button></div></div>
-  <p style="margin:0 0 12px"><button class="chip m ${S.cfg.friShort!==false?'on':''}" data-act="friT">שישי מקוצר: אפייה 06:30–14:30, בוקר 07:00–15:00 ו־08:30–15:00 ${S.cfg.friShort!==false?'פעיל':'כבוי'}</button></p>
+  <h2>משמרות</h2><div class="steps" style="margin-bottom:10px"><div class="step"><span>מקסימום משמרות לעובד בשבוע (בשיבוץ האוטומטי)</span><button data-act="maxWeek" data-n="-1">−</button><output>${maxWeek()||'ללא'}</output><button data-act="maxWeek" data-n="1">+</button></div></div><div class="steps" style="margin-bottom:10px"><div class="step"><span>מקסימום ימים "לא זמין" בשבוע</span><button data-act="maxOff" data-n="-1">−</button><output>${maxOff()}</output><button data-act="maxOff" data-n="1">+</button></div></div><div class="steps" style="margin-bottom:10px"><div class="step"><span>עובדים בערב</span><button data-act="ev" data-n="-1">−</button><output>${c.ev}</output><button data-act="ev" data-n="1">+</button></div></div>
+  <p style="margin:0 0 12px"><button class="chip m wrap ${S.cfg.friShort!==false?'on':''}" data-act="friT">שישי מקוצר: אפייה 06:30–14:30, בוקר 07:00–15:00 ו־08:30–15:00 ${S.cfg.friShort!==false?'פעיל':'כבוי'}</button></p>
   <p style="margin:0 0 12px"><button class="chip a ${bakeOn()?'on':''}" data-act="bakeT">אפייה 06:30–14:30 ${bakeOn()?'פעיל':'כבוי'}</button></p>
   <p style="margin:0 0 12px"><button class="chip x ${msOn()?'on':''}" data-act="msT">מוצ״ש (צאת שבת–22:30) ${msOn()?'פעיל':'כבוי'}</button></p>
   ${msOn()?`<div class="steps" style="margin-bottom:12px"><div class="step"><span>עובדים במוצ״ש</span><button data-act="msN" data-n="-1">−</button><output>${+c.msNeed||1}</output><button data-act="msN" data-n="1">+</button></div></div>`:''}
@@ -556,13 +568,15 @@ function auto(){
   const ev2=(id,d)=>(cells[d]||[]).some(x=>x.e===id&&OPTS[x.o].s==='e'),mo2=(id,d)=>(cells[d]||[]).some(x=>x.e===id&&(x.o==='m7'||x.o==='m830'||x.o==='a630'));
   const pick=(id,d,s)=>{const c=cells[d];if(c.some(x=>x.e===id))return null;if(onLeave(id,addDays(S.wk,d)))return null;if(s==='m'){if(!isWork(d))return null;const w=pk(P(id),d);return mSlots(d).find(o=>!c.some(x=>x.o===o)&&(w.includes('mor')||w.includes(o)))||null}const os=pk(P(id),d).filter(o=>OPTS[o].s===s&&dayOpts(d).includes(o));if(s==='e')return load(d,'e')<ev&&os.length?os[0]:null;if(s==='x')return load(d,'x')<(+S.cfg.msNeed||1)&&os.length?os[0]:null;if(!isWork(d))return null;return os.find(o=>!c.some(x=>x.o===o))||null};
   const room=(id,s)=>ds.filter(d=>pick(id,d,s)).length-need[id][s];
+  const cap=maxWeek(),got=id=>ds.reduce((n,d)=>n+cells[d].filter(x=>x.e===id).length,0);
   for(let go=true;go;){go=false;
-    const order=[];ids.forEach(id=>TY.forEach(s=>{if(need[id][s]>0)order.push([id,s])}));
-    order.sort((a,b)=>room(a[0],a[1])-room(b[0],b[1]));
-    for(const [id,s] of order){if(need[id][s]<=0)continue;
+    const order=[];ids.forEach(id=>TY.forEach(s=>{if(need[id][s]>0&&!(cap&&got(id)>=cap))order.push([id,s])}));
+    order.sort((a,b)=>got(a[0])-got(b[0])||room(a[0],a[1])-room(b[0],b[1]));
+    for(const [id,s] of order){if(need[id][s]<=0||(cap&&got(id)>=cap))continue;
       const cand=ds.filter(d=>pick(id,d,s));if(!cand.length)continue;
       cand.sort((a,b)=>load(a,s)-load(b,s)||a-b);
       const d=cand[0];cells[d].push({e:id,o:pick(id,d,s)});need[id][s]--;go=true}}
+  if(cap)ids.forEach(id=>{const left=TY.reduce((n,s)=>n+Math.max(0,need[id][s]),0);if(left&&got(id)>=cap){warn.push(`${nameOf(id)}: קיבל ${cap} משמרות, המקסימום השבועי בהגדרות.`);TY.forEach(s=>need[id][s]=0)}});
   ids.forEach(id=>TY.forEach(s=>{if(need[id][s]>0)warn.push(`${nameOf(id)}: חסרות ${need[id][s]} משמרות ${sName(s)}. הימים שהגיש כבר תפוסים או שהוא בחופש.`)}));
   return {cells,warn};
 }
@@ -649,7 +663,7 @@ function reportRows(){
     (x.hist||[]).forEach((v,i)=>{const pv=i?x.hist[i-1].picks:{};D.push([s.name,fmtD(wk),fmtT(v.t),i?'עדכון':'הגשה',days().filter(d=>pk(v.picks,d).length).map(d=>DAYS[d]+': '+pickTxt(pk(v.picks,d))).join(' | '),v.note||'',i?changeTxt(pv,v.picks).join(' | ')||'הערה בלבד':''])})}));
   allReqs().forEach(r=>{const s=[...r.dates].sort();C.push([nameOf(r.uid),fmtD(s[0]),fmtD(s[s.length-1]),ranges(r.dates),r.dates.length,REASONS[r.reason]||'',r.detail||'',fmtT(r.t),STN[r.st],r.mnote||'',r.dt?fmtT(r.dt):'',r.by==='mgr'?'מנהל':'עובד'])});
   return {A,B,C,D}}
-function saveFile(name,data,type){const b=new Blob([data],{type});const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000)}
+function saveFile(name,data,type){const b=new Blob([data],{type});const u=URL.createObjectURL(b),a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),120000)}
 async function exportX(){
   S.ok='מכין את הקובץ…';render();
   let X;try{X=await loadX()}catch(e){S.ok='';S.msg='לא הצלחתי לטעון את רכיב האקסל. נסה שוב.';render();return}
@@ -770,6 +784,8 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   case 'ev':saveCfg({ev:Math.min(6,Math.max(1,(+S.cfg.ev||1)+ +ds.n))});return;
   case 'm10':saveCfg({m10:!S.cfg.m10});return;
   case 'msT':saveCfg({ms:!msOn()});return;
+  case 'copyTxt':{try{await navigator.clipboard.writeText(ds.v);S.ok='ההודעה הועתקה. אפשר להדביק בקבוצה.'}catch(e){S.msg='לא הצלחתי להעתיק. אפשר להשתמש בכפתור הוואטסאפ.'}break}
+  case 'maxWeek':saveCfg({maxWeek:Math.min(7,Math.max(0,maxWeek()+ +ds.n))});return;
   case 'maxOff':saveCfg({maxOff:Math.min(7,Math.max(0,maxOff()+ +ds.n))});return;
   case 'friT':saveCfg({friShort:S.cfg.friShort===false});return;
   case 'bakeT':saveCfg({bake:!bakeOn()});return;
