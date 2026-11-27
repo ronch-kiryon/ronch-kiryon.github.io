@@ -338,7 +338,7 @@ function empAvail(){
   const x=(S.avail.weeks||{})[S.wk],picks=getPicks(),ds=days(),ed=canEditWk(S.wk);
   let h='';
   if(S.pub){const mine=ds.filter(d=>((S.pub.cells||{})[d]||[]).some(c=>c.e===S.uid));
-    h+=`<h3 style="margin-top:0">הסידור הסופי</h3><p class="mute" style="margin:0 0 12px">${mine.length?'יש לך '+mine.length+' משמרות השבוע, מסומנות בצהוב.':'לא שובצת השבוע.'}</p><p style="margin:0 0 12px">${mine.length?'<button class="pri" data-act="ics">הוספת המשמרות שלי ליומן</button> ':''}<button data-act="img">שמירת הסידור כתמונה</button>${S.ok&&S.etab==='av'&&/תמונ/.test(S.ok)?` <span class="ok">${esc(S.ok)}</span>`:''}</p>${imgPreview()}`+board(false,S.uid)+'<hr style="border:0;border-top:1px solid var(--line);margin:28px 0">';}
+    h+=`<h3 style="margin-top:0">הסידור הסופי</h3><p class="mute" style="margin:0 0 12px">${mine.length?'יש לך '+mine.length+' משמרות השבוע, מסומנות בצהוב.':'לא שובצת השבוע.'}</p><p style="margin:0 0 12px">${mine.length?'<button class="pri" data-act="ics">הוספת המשמרות שלי ליומן</button> '+(S.icsTried?'<button data-act="icsFile">לא נפתח? הורדת קובץ יומן</button> ':''):''}<button data-act="img">שמירת הסידור כתמונה</button>${S.ok&&S.etab==='av'&&/תמונ/.test(S.ok)?` <span class="ok">${esc(S.ok)}</span>`:''}</p>${imgPreview()}`+board(false,S.uid)+'<hr style="border:0;border-top:1px solid var(--line);margin:28px 0">';}
   if(S.sent&&S.sent.wk===S.wk){const msg=availMsg(S.sent);
     h+=`<div class="good"><b>${S.sent.kind==='sub'?'הזמינות נשלחה ונשמרה.':'העדכון נשמר.'}</b> ${S.cfg.mgrPhone?'אפשר לשלוח למנהל הודעה מוכנה:':''}<div style="margin-top:8px">${waBtn(S.cfg.mgrPhone,msg,'פתיחת וואטסאפ עם ההודעה למנהל')}</div></div>`}
   h+=`<h3 style="margin-top:0">הזמינות שלך לשבוע</h3>`;
@@ -793,7 +793,8 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   case 'ev':saveCfg({ev:Math.min(6,Math.max(1,(+S.cfg.ev||1)+ +ds.n))});return;
   case 'm10':saveCfg({m10:!S.cfg.m10});return;
   case 'msT':saveCfg({ms:!msOn()});return;
-  case 'ics':{const ics=icsFile(),ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);if(ios){location.href='data:text/calendar;charset=utf-8,'+encodeURIComponent(ics);S.ok='אמור להיפתח חלון של היומן. לחץ "הוסף הכול".';break}saveFile(`משמרות-רונצ-${S.wk}.ics`,ics,'text/calendar');S.ok='נפתח קובץ יומן. בטלפון לחץ "הוסף הכול" כדי להכניס את המשמרות ליומן, עם תזכורת שעה לפני.';break}
+  case 'ics':{const ics=icsFile(),ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);if(ios){S.icsTried=true;location.href=URL.createObjectURL(new Blob([ics],{type:'text/calendar;charset=utf-8'}));S.ok='אמור להיפתח חלון של היומן. לחץ "הוסף הכול".';break}saveFile(`משמרות-רונצ-${S.wk}.ics`,ics,'text/calendar');S.ok='נפתח קובץ יומן. בטלפון לחץ "הוסף הכול" כדי להכניס את המשמרות ליומן, עם תזכורת שעה לפני.';break}
+  case 'icsFile':saveFile(`משמרות-רונצ-${S.wk}.ics`,icsFile(),'text/calendar');S.ok='הקובץ ירד. פתח אותו מההורדות (בספארי: חץ ההורדות למעלה) ולחץ "הוסף הכול".';break;
   case 'copyTxt':{try{await navigator.clipboard.writeText(ds.v);S.ok='ההודעה הועתקה. אפשר להדביק בקבוצה.'}catch(e){S.msg='לא הצלחתי להעתיק. אפשר להשתמש בכפתור הוואטסאפ.'}break}
   case 'maxWeek':saveCfg({maxWeek:Math.min(7,Math.max(0,maxWeek()+ +ds.n))});return;
   case 'maxOff':saveCfg({maxOff:Math.min(7,Math.max(0,maxOff()+ +ds.n))});return;
