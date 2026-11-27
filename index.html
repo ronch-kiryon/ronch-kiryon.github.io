@@ -162,7 +162,7 @@ const msOn=()=>S.cfg.ms!==false;
 const days=()=>{const a=S.cfg.days.map(Number);if(msOn()&&!a.includes(6))a.push(6);return a.sort((x,y)=>x-y)};
 const bakeOn=()=>S.cfg.bake!==false;
 const fri=d=>+d===5&&S.cfg.friShort!==false;
-const dayOpts=d=>{d=+d;const o=[];if(isWork(d)){if(fri(d))o.push('mor');else{if(bakeOn())o.push('a630');o.push('mor','e330','e430')}}if(d===6&&msOn())o.push('mss');return o};
+const dayOpts=d=>{d=+d;const o=[];if(isWork(d)){if(fri(d)){if(bakeOn())o.push('a630');o.push('mor')}else{if(bakeOn())o.push('a630');o.push('mor','e330','e430')}}if(d===6&&msOn())o.push('mss');return o};
 const mSlots=d=>fri(d)?['m7','m830']:['m7','m830',...(S.cfg.m10?['m10']:[])];
 const maxOff=()=>Math.max(0,+(S.cfg.maxOff??3));
 const offEx=wk=>!!((S.acct.offEx||{})[wk]);
@@ -181,6 +181,8 @@ const waHref=(p,t)=>'https://wa.me/'+phoneIntl(p)+'?text='+encodeURIComponent(t)
 const waBtn=(p,t,l)=>phoneIntl(p)?`<a class="wa" href="${waHref(p,t)}" target="_blank" rel="noopener">${esc(l)}</a>`:'';
 const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v)}catch(e){}}};
 function errMsg(e){const m=String((e&&(e.message||e.error_description))||e||'');
+  if(/owner account is protected/i.test(m))return 'את החשבון של בעל האתר אי אפשר לשנות או להשבית.';
+  if(/only the owner can change roles/i.test(m))return 'רק בעל האתר יכול לתת או להסיר הרשאת מנהל.';
   if(/row-level security|not allowed|permission denied|violates/i.test(m))return 'אין הרשאה לפעולה הזאת. ייתכן שההגשה כבר נסגרה או שהחשבון הושבת.';
   if(/Invalid login credentials/i.test(m))return 'המייל או הסיסמה לא נכונים.';
   if(/already registered|already been registered/i.test(m))return 'המייל הזה כבר רשום. אפשר להיכנס או לאפס סיסמה.';
@@ -227,7 +229,7 @@ async function loadAll(){
     const wasOwner=S.owner;S.owner=!!(me&&me.role==='manager'&&me.active&&me.approved!==false);
     if(S.owner&&!wasOwner&&S.mode==='emp'&&!S.modeSet){S.mode='mgr';S.wk=openWeek()}
     if(!S.owner)S.mode='emp';
-    S.staff=pr.map(p=>({id:p.id,name:p.name,phone:p.phone,role:p.role,approved:p.approved!==false,t:ms(p.created_at)})).sort((a,b)=>String(a.name).localeCompare(String(b.name),'he'));
+    S.siteOwner=!!(me&&me.is_owner);S.staff=pr.map(p=>({id:p.id,name:p.name,phone:p.phone,role:p.role,own:!!p.is_owner,approved:p.approved!==false,t:ms(p.created_at)})).sort((a,b)=>String(a.name).localeCompare(String(b.name),'he'));
     const A={};pr.forEach(p=>A[p.id]={active:p.active,approved:p.approved!==false,role:p.role,unlock:{},leave:{}});
     ul.forEach(u=>{(A[u.user_id]=A[u.user_id]||{unlock:{},leave:{}}).unlock[u.week]=true});
     ox.forEach(u=>{const a=(A[u.user_id]=A[u.user_id]||{unlock:{},leave:{}});(a.offEx=a.offEx||{})[u.week]=true});
@@ -429,7 +431,7 @@ function board(edit,meId){
     let h=`<div class="day"><div class="dh"><b>${DAYS[d]}</b><span>${dDate(S.wk,d)}</span></div>`,miss=0;
     const multi=(s,need,lbl)=>{const l=c.filter(y=>OPTS[y.o]&&OPTS[y.o].s===s);h+=`<span class="sec ${s}">${lbl}</span>`;l.forEach(x=>{h+=row(x.o,x)});
       if(edit&&l.length<need)h+=row(s,null,addOpts(d,s));if(!edit&&!l.length)h+='<div class="slot"><span class="t">—</span><span class="mute">אין</span><span></span></div>';miss+=Math.max(0,need-l.length)};
-    if(isWork(d)&&fri(d)){h+='<span class="sec m">בוקר (שישי)</span>';['m7','m830'].forEach(o=>{const x=c.find(y=>y.o===o);h+=row(o,x,edit?addOpts(d,o):'');if(!x)miss++})}else if(isWork(d)){if(bakeOn()){h+='<span class="sec a">אפייה</span>';const ax=c.find(y=>y.o==='a630');h+=row('a630',ax,edit?addOpts(d,'a630'):'');if(!ax)miss++;h+='<br>'}h+='<span class="sec m">בוקר</span>';
+    if(isWork(d)&&fri(d)){if(bakeOn()){h+='<span class="sec a">אפייה</span>';const ax=c.find(y=>y.o==='a630');h+=row('a630',ax,edit?addOpts(d,'a630'):'');if(!ax)miss++;h+='<br>'}h+='<span class="sec m">בוקר (שישי)</span>';['m7','m830'].forEach(o=>{const x=c.find(y=>y.o===o);h+=row(o,x,edit?addOpts(d,o):'');if(!x)miss++})}else if(isWork(d)){if(bakeOn()){h+='<span class="sec a">אפייה</span>';const ax=c.find(y=>y.o==='a630');h+=row('a630',ax,edit?addOpts(d,'a630'):'');if(!ax)miss++;h+='<br>'}h+='<span class="sec m">בוקר</span>';
       ms.forEach(o=>{const x=c.find(y=>y.o===o);if(!x&&!edit&&o==='m10')return;h+=row(o,x,edit?addOpts(d,o):'')});
       miss+=(c.find(y=>y.o==='m7')?0:1)+(c.find(y=>y.o==='m830')?0:1);h+='<br>';multi('e',ev,'ערב')}
     if(d===6&&msOn()){if(isWork(d))h+='<br>';multi('x',+S.cfg.msNeed||1,'מוצאי שבת')}
@@ -505,14 +507,14 @@ function staffTab(){
   h+=`<div class="note">${addHelp()}</div><h2>עובדים פעילים (${act.length})</h2><div class="grid">`;
   const dup=new Set(S.staff.map(s=>String(s.name).trim()).filter((n,i,a)=>a.indexOf(n)!==i));
   const card=s=>{const a=S.accts[s.id]||{},ul=(a.unlock||{})[S.wk],wks=Object.keys((S.availAll[s.id]||{}).weeks||{}).length,ed=S.edit===s.id,f=S.form;
-    return `<div class="card"><div class="hd"><b>${esc(s.name)}${s.role==='manager'?' <span class="tag">מנהל</span>':''}${dup.has(String(s.name).trim())?' <span class="flag">שם כפול</span>':''}</b><span class="mute">${esc(s.phone||'אין טלפון')}</span></div>
+    return `<div class="card"><div class="hd"><b>${esc(s.name)}${s.own?' <span class="tag">בעל האתר</span>':s.role==='manager'?' <span class="tag">מנהל</span>':''}${dup.has(String(s.name).trim())?' <span class="flag">שם כפול</span>':''}</b><span class="mute">${esc(s.phone||'אין טלפון')}</span></div>
     <div class="mute" style="font-size:14px">נרשם ${fmtT(s.t)} · הגיש ב-${wks} שבועות</div>
     ${ed?`<label>שם<input id="ed_name" value="${esc(f.ed_name??s.name)}"></label><label>טלפון<input id="ed_phone" inputmode="tel" value="${esc(f.ed_phone??(s.phone||''))}"></label><div class="chips"><button class="pri" data-act="saveStaff" data-e="${s.id}">שמירה</button><button data-act="editStaff" data-e="">ביטול</button></div>`:
     `<div class="chips"><button data-act="editStaff" data-e="${s.id}">עריכה</button>
     ${active(s)?`<button data-act="flex" data-e="${s.id}">${flexOn(s.id)?'שיבוץ חופשי: פעיל (לכיבוי)':'הפעלת שיבוץ חופשי'}</button>`:''}${active(s)?`<button data-act="unlock" data-e="${s.id}" ${lk?'':'disabled'}>${ul?'נעילה מחדש':'פתיחת עריכה'} לשבוע ${short(S.wk)}</button><button data-act="offEx" data-e="${s.id}">${(a.offEx||{})[S.wk]?'ביטול אישור מיוחד':'אישור מיוחד: יותר ימים לא זמינים'} לשבוע ${short(S.wk)}</button>`:''}
     <button data-act="hist" data-e="${s.id}">היסטוריה</button>
-    ${s.id!==S.uid?`<button data-act="role" data-e="${s.id}">${S.confirm==='role_'+s.id?'בטוח? לחץ שוב':s.role==='manager'?'הסרת הרשאת מנהל':'מתן הרשאת מנהל'}</button>`:''}
-    ${s.id===S.uid?'':`<button class="danger" data-act="toggleActive" data-e="${s.id}">`}${s.id===S.uid?'':`${S.confirm==='act_'+s.id?'בטוח? לחץ שוב':active(s)?'השבתה':'הפעלה מחדש'}</button>`}</div>`}</div>`};
+    ${s.id!==S.uid&&S.siteOwner&&!s.own?`<button data-act="role" data-e="${s.id}">${S.confirm==='role_'+s.id?'בטוח? לחץ שוב':s.role==='manager'?'הסרת הרשאת מנהל':'מתן הרשאת מנהל'}</button>`:''}
+    ${s.id===S.uid||s.own?'':`<button class="danger" data-act="toggleActive" data-e="${s.id}">`}${s.id===S.uid||s.own?'':`${S.confirm==='act_'+s.id?'בטוח? לחץ שוב':active(s)?'השבתה':'הפעלה מחדש'}</button>`}</div>`}</div>`};
   h+=act.map(card).join('')||'<p class="mute">עוד אין עובדים רשומים.</p>';
   h+='</div>';
   if(!lk)h+=`<p class="mute">פתיחת עריכה לעובד זמינה אחרי שההגשה לשבוע ${short(S.wk)} נסגרת. אפשר לבחור שבוע אחר בלשונית "הגשות ושיבוץ".</p>`;
@@ -536,7 +538,7 @@ function setTab(){
   const c=S.cfg;
   return `<h2>ימי עבודה</h2><div class="chips" style="margin-bottom:22px">${DAYS.map((n,i)=>`<button class="chip m ${c.days.map(Number).includes(i)?'on':''}" data-act="day" data-d="${i}">${n}</button>`).join('')}</div>
   <h2>משמרות</h2><div class="steps" style="margin-bottom:10px"><div class="step"><span>מקסימום ימים "לא זמין" בשבוע</span><button data-act="maxOff" data-n="-1">−</button><output>${maxOff()}</output><button data-act="maxOff" data-n="1">+</button></div></div><div class="steps" style="margin-bottom:10px"><div class="step"><span>עובדים בערב</span><button data-act="ev" data-n="-1">−</button><output>${c.ev}</output><button data-act="ev" data-n="1">+</button></div></div>
-  <p style="margin:0 0 12px"><button class="chip m ${S.cfg.friShort!==false?'on':''}" data-act="friT">שישי מקוצר: 07:00–15:00 ו־08:30–15:00 בלבד ${S.cfg.friShort!==false?'פעיל':'כבוי'}</button></p>
+  <p style="margin:0 0 12px"><button class="chip m ${S.cfg.friShort!==false?'on':''}" data-act="friT">שישי מקוצר: אפייה 06:30–14:30, בוקר 07:00–15:00 ו־08:30–15:00 ${S.cfg.friShort!==false?'פעיל':'כבוי'}</button></p>
   <p style="margin:0 0 12px"><button class="chip a ${bakeOn()?'on':''}" data-act="bakeT">אפייה 06:30–14:30 ${bakeOn()?'פעיל':'כבוי'}</button></p>
   <p style="margin:0 0 12px"><button class="chip x ${msOn()?'on':''}" data-act="msT">מוצ״ש (צאת שבת–22:30) ${msOn()?'פעיל':'כבוי'}</button></p>
   ${msOn()?`<div class="steps" style="margin-bottom:12px"><div class="step"><span>עובדים במוצ״ש</span><button data-act="msN" data-n="-1">−</button><output>${+c.msNeed||1}</output><button data-act="msN" data-n="1">+</button></div></div>`:''}
@@ -573,7 +575,7 @@ async function schedImage(){
   const cells=curCells(),notes=curNotes(),ds=days().slice().sort((a,b)=>a-b),ev=+S.cfg.ev||1;
   const E=d=>{const c=cells[d]||[];if(c.some(x=>x.o==='e330'))return '15:30';if(c.some(x=>x.o==='e430'))return '16:30';return null};
   const WK=d=>isWork(d)&&!fri(d);
-  const rows=[...(bakeOn()?[{lbl:'אפייה',hrs:'06:30–14:30',get:d=>WK(d)?[(cells[d]||[]).find(x=>x.o==='a630')]:null}]:[]),{lbl:'בוקר',hrs:'07:00–14:30',get:d=>isWork(d)?[(cells[d]||[]).find(x=>x.o==='m7')]:null,sub:(x,d)=>fri(d)?'עד 15:00':''},
+  const rows=[...(bakeOn()?[{lbl:'אפייה',hrs:'06:30–14:30',get:d=>isWork(d)?[(cells[d]||[]).find(x=>x.o==='a630')]:null}]:[]),{lbl:'בוקר',hrs:'07:00–14:30',get:d=>isWork(d)?[(cells[d]||[]).find(x=>x.o==='m7')]:null,sub:(x,d)=>fri(d)?'עד 15:00':''},
     {lbl:'בוקר',hrs:'08:30–'+(ds.map(E).filter(Boolean).every((v,i,a)=>v===a[0])&&ds.map(E).some(Boolean)?ds.map(E).find(Boolean):'15:30/16:30'),get:d=>isWork(d)?[(cells[d]||[]).find(x=>x.o==='m830')]:null,sub:(x,d)=>fri(d)?'עד 15:00':E(d)?'עד '+E(d):''}];
   if(S.cfg.m10&&ds.some(d=>(cells[d]||[]).some(x=>x.o==='m10')))rows.push({lbl:'בוקר',hrs:'10:00–14:30',get:d=>WK(d)?[(cells[d]||[]).find(x=>x.o==='m10')]:null});
   for(let i=0;i<ev;i++)rows.push({lbl:'ערב',hrs:'15:30/16:30–22:00',get:d=>WK(d)?[(cells[d]||[]).filter(x=>OPTS[x.o]&&OPTS[x.o].s==='e')[i]]:null,sub:x=>'מ'+OPTS[x.o].a});
@@ -634,7 +636,7 @@ function cloneCells(){return JSON.parse(JSON.stringify((S.sched&&S.sched.cells)|
 function pubCells(){const c=cloneCells();Object.values(c).forEach(l=>l.forEach(x=>x.n=nameOf(x.e)));return c}
 function waText(){const ds=days();let t=`*סידור עבודה ${BR} ${dDate(S.wk,ds[0])} עד ${dDate(S.wk,ds[ds.length-1])}*\n`;
   ds.forEach(d=>{const c=cellsOf(d),m=c.filter(x=>OPTS[x.o]&&OPTS[x.o].s==='m').sort((a,b)=>OPTS[a.o].a.localeCompare(OPTS[b.o].a)),e=c.filter(x=>OPTS[x.o]&&OPTS[x.o].s==='e');
-    const xs=c.filter(x=>x.o==='mss'),ap=c.filter(x=>x.o==='a630');t+=`\n*${DAYS[d]} ${dDate(S.wk,d)}*\n`+(isWork(d)&&bakeOn()&&!fri(d)?`אפייה: ${ap.map(x=>nameOf(x.e)+' 06:30–14:30').join(', ')||'—'}\n`:'')+(isWork(d)&&fri(d)?`בוקר: ${m.map(x=>nameOf(x.e)+' '+tLabel(x.o,d)).join(', ')||'—'}\n`:isWork(d)?`בוקר: ${m.map(x=>nameOf(x.e)+' '+tLabel(x.o,d)).join(', ')||'—'}\nערב: ${e.map(x=>nameOf(x.e)+' '+tLabel(x.o,d)).join(', ')||'—'}\n`:'')+(d===6&&msOn()?`מוצ״ש (צאת שבת–22:30): ${xs.map(x=>nameOf(x.e)).join(', ')||'—'}\n`:'')});return t}
+    const xs=c.filter(x=>x.o==='mss'),ap=c.filter(x=>x.o==='a630');t+=`\n*${DAYS[d]} ${dDate(S.wk,d)}*\n`+(isWork(d)&&bakeOn()?`אפייה: ${ap.map(x=>nameOf(x.e)+' 06:30–14:30').join(', ')||'—'}\n`:'')+(isWork(d)&&fri(d)?`בוקר: ${m.map(x=>nameOf(x.e)+' '+tLabel(x.o,d)).join(', ')||'—'}\n`:isWork(d)?`בוקר: ${m.map(x=>nameOf(x.e)+' '+tLabel(x.o,d)).join(', ')||'—'}\nערב: ${e.map(x=>nameOf(x.e)+' '+tLabel(x.o,d)).join(', ')||'—'}\n`:'')+(d===6&&msOn()?`מוצ״ש (צאת שבת–22:30): ${xs.map(x=>nameOf(x.e)).join(', ')||'—'}\n`:'')});return t}
 
 /* ---------- export ---------- */
 async function loadX(){if(window.XLSX)return window.XLSX;await new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=res;s.onerror=rej;document.head.appendChild(s)});return window.XLSX}
