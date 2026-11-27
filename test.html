@@ -77,7 +77,7 @@ textarea{min-height:76px}
 .sec.m{background:var(--wheatS)}.sec.e{background:var(--duskS)}
 .slot{display:grid;grid-template-columns:96px minmax(0,1fr) auto;align-items:center;gap:8px;padding:6px 0;border-bottom:1px dashed var(--line)}
 .slot:last-child{border-bottom:0}
-.slot .t{font:500 15px Rubik,sans-serif;white-space:nowrap;direction:ltr;text-align:right}
+.slot .t{font:500 15px Rubik,sans-serif;direction:ltr;text-align:right;overflow-wrap:anywhere;line-height:1.25}
 .slot .nm{font-weight:700}
 .slot.me .nm{background:var(--wheat);color:#2b1d14;border-radius:8px;padding:0 8px;justify-self:start}
 .slot select{margin:0;min-height:40px;padding:6px 8px;font-size:15px}
@@ -92,7 +92,11 @@ textarea{min-height:76px}
 .steps{display:flex;gap:14px;flex-wrap:wrap}
 .step{display:flex;align-items:center;gap:6px;font-weight:600}
 .step button{width:44px;padding:0;font-size:20px}
-.step output{min-width:28px;text-align:center;font:700 20px Rubik,sans-serif}
+.step output{min-width:28px;text-align:center;font:700 20px Rubik,sans-serif;white-space:nowrap}
+.step output{display:inline-block;flex:none}
+#app bdi{white-space:nowrap}
+.slot .t bdi{white-space:normal}
+.chip.wrap{white-space:normal;text-align:start;border-radius:16px;line-height:1.35}
 .bar{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:12px max(5vw,16px);display:flex;gap:10px;flex-wrap:wrap;align-items:center;z-index:2}
 .bar.fix{position:fixed;left:0;right:0;bottom:0;padding-bottom:calc(12px + env(safe-area-inset-bottom));transform:translateZ(0);box-shadow:0 -6px 16px rgba(0,0,0,.25)}
 .barpad{height:150px}
@@ -288,6 +292,7 @@ function render(){
     h+=header();
     if(S.msg)h+=`<div class="band" style="padding-bottom:0"><p class="err">${esc(S.msg)}</p></div>`;
     h+=S.mode==='mgr'?mgr():emp()}
+  h=h.replace(/(\d\d:\d\d(?:\/\d\d:\d\d)?–\d\d:\d\d(?:\/\d\d:\d\d)?)(?![^<]*<\/(?:option|textarea)>)(?=[^<>]*(?:<|$))/g,m=>'<bdi dir="ltr">'+m.replace(/\//g,'/<wbr>')+'</bdi>');
   $('#app').innerHTML=h;
   {const b=document.querySelector('.bar.fix'),p=document.querySelector('.barpad');if(b&&p&&p.style)p.style.height=(b.offsetHeight+16)+'px'}
   if(aid){const n=document.getElementById(aid);if(n){n.focus();try{n.setSelectionRange(pos,pos)}catch(e){}}}
@@ -546,7 +551,7 @@ function setTab(){
   const c=S.cfg;
   return `<h2>ימי עבודה</h2><div class="chips" style="margin-bottom:22px">${DAYS.map((n,i)=>`<button class="chip m ${c.days.map(Number).includes(i)?'on':''}" data-act="day" data-d="${i}">${n}</button>`).join('')}</div>
   <h2>משמרות</h2><div class="steps" style="margin-bottom:10px"><div class="step"><span>מקסימום משמרות לעובד בשבוע (בשיבוץ האוטומטי)</span><button data-act="maxWeek" data-n="-1">−</button><output>${maxWeek()||'ללא'}</output><button data-act="maxWeek" data-n="1">+</button></div></div><div class="steps" style="margin-bottom:10px"><div class="step"><span>מקסימום ימים "לא זמין" בשבוע</span><button data-act="maxOff" data-n="-1">−</button><output>${maxOff()}</output><button data-act="maxOff" data-n="1">+</button></div></div><div class="steps" style="margin-bottom:10px"><div class="step"><span>עובדים בערב</span><button data-act="ev" data-n="-1">−</button><output>${c.ev}</output><button data-act="ev" data-n="1">+</button></div></div>
-  <p style="margin:0 0 12px"><button class="chip m ${S.cfg.friShort!==false?'on':''}" data-act="friT">שישי מקוצר: אפייה 06:30–14:30, בוקר 07:00–15:00 ו־08:30–15:00 ${S.cfg.friShort!==false?'פעיל':'כבוי'}</button></p>
+  <p style="margin:0 0 12px"><button class="chip m wrap ${S.cfg.friShort!==false?'on':''}" data-act="friT">שישי מקוצר: אפייה 06:30–14:30, בוקר 07:00–15:00 ו־08:30–15:00 ${S.cfg.friShort!==false?'פעיל':'כבוי'}</button></p>
   <p style="margin:0 0 12px"><button class="chip a ${bakeOn()?'on':''}" data-act="bakeT">אפייה 06:30–14:30 ${bakeOn()?'פעיל':'כבוי'}</button></p>
   <p style="margin:0 0 12px"><button class="chip x ${msOn()?'on':''}" data-act="msT">מוצ״ש (צאת שבת–22:30) ${msOn()?'פעיל':'כבוי'}</button></p>
   ${msOn()?`<div class="steps" style="margin-bottom:12px"><div class="step"><span>עובדים במוצ״ש</span><button data-act="msN" data-n="-1">−</button><output>${+c.msNeed||1}</output><button data-act="msN" data-n="1">+</button></div></div>`:''}
