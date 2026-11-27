@@ -311,12 +311,12 @@ function meForm(){const f=S.form;return `<div class="card" style="margin-bottom:
 function authScreen(){const f=S.form,m=S.auth;
   const tabs=`<div class="tabs"><button class="${m==='login'?'on':''}" data-act="authm" data-v="login">כניסה</button><button class="${m==='signup'?'on':''}" data-act="authm" data-v="signup">עובד חדש? הרשמה</button></div>`;
   if(m==='sent')return `<div class="band narrow"><h2>כמעט סיימנו</h2><p>${esc(S.ok||'שלחנו לך מייל. לחץ על הקישור שבו וחזור לכאן.')}</p><button data-act="authm" data-v="login">חזרה לכניסה</button></div>`;
-  if(m==='forgot')return `<div class="band narrow"><h2>איפוס סיסמה</h2><p class="mute">נשלח לך מייל עם קישור לבחירת סיסמה חדשה.</p><label>מייל<input id="auEmail" type="email" autocomplete="email" value="${esc(f.auEmail||'')}"></label><button class="pri" data-act="forgot">שליחת קישור</button> <button class="ghost" data-act="authm" data-v="login">חזרה</button></div>`;
+  if(m==='forgot')return `<div class="band narrow"><h2>איפוס סיסמה</h2><p class="mute">נשלח לך מייל עם קישור לבחירת סיסמה חדשה.</p><label>מייל<input id="auEmail" type="email" autocomplete="email" value="${esc(f.auEmail||'')}"></label>${S.msg?`<p class="err">${esc(S.msg)}</p>`:''}<button class="pri" data-act="forgot">שליחת קישור</button> <button class="ghost" data-act="authm" data-v="login">חזרה</button></div>`;
   return `<div class="band narrow"><h2>${m==='signup'?'הרשמה לעובדי רונצ׳ קריון':'כניסה לאזור האישי'}</h2>${tabs}
    ${m==='signup'?`<label>שם מלא<input id="rgName" autocomplete="name" value="${esc(f.rgName||'')}"></label><label>טלפון לוואטסאפ<input id="rgPhone" inputmode="tel" autocomplete="tel" placeholder="050-0000000" value="${esc(f.rgPhone||'')}"></label>`:''}
    <label>מייל<input id="auEmail" type="email" autocomplete="email" value="${esc(f.auEmail||'')}"></label>
    <label>סיסמה${m==='signup'?' (לפחות 6 תווים)':''}<input id="auPass" type="password" autocomplete="${m==='signup'?'new-password':'current-password'}" value="${esc(f.auPass||'')}"></label>
-   <button class="pri" data-act="${m==='signup'?'signup':'login'}">${m==='signup'?'הרשמה':'כניסה'}</button>
+   ${S.msg?`<p class="err">${esc(S.msg)}</p>`:''}<button class="pri" data-act="${m==='signup'?'signup':'login'}">${m==='signup'?'הרשמה':'כניסה'}</button>
    ${m==='login'?' <button class="ghost" data-act="authm" data-v="forgot">שכחתי סיסמה</button>':''}
    <p class="mute" style="margin-top:20px">שומרים את הקישור הזה בטלפון, ונכנסים ממנו כל שבוע.</p></div>`}
 function recoveryForm(){return `<div class="band narrow"><h2>בחירת סיסמה חדשה</h2><label>סיסמה חדשה<input id="newPass" type="password" autocomplete="new-password" value="${esc(S.form.newPass||'')}"></label><button class="pri" data-act="setPass">שמירה</button></div>`}
