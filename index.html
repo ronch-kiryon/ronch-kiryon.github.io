@@ -78,6 +78,8 @@ textarea{min-height:76px}
 .slot:last-child{border-bottom:0}
 .slot .t{font:500 15px Rubik,sans-serif;direction:ltr;text-align:right;overflow-wrap:anywhere;line-height:1.25}
 .slot .nm{font-weight:700}
+.pushc{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 14px;background:var(--card)}
+.pushc.on{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;font-size:15px}
 .slot .ctx{display:block;font-size:13px;font-weight:700;color:var(--bad);line-height:1.3}
 .slot input.ctx{min-height:32px;font-size:14px;padding:4px 8px;margin-top:4px;width:100%;font-weight:400;color:var(--ink)}
 .lateb{border-radius:14px;padding:12px 14px;margin:0 0 14px;border:1px solid}.lateb.w{background:#FAEEDA;border-color:#EF9F27;color:#633806}.lateb.b{background:#FCEBEB;border-color:#E24B4A;color:#791F1F}
@@ -271,13 +273,14 @@ let chan=null;
 function live(on){if(chan){sb.removeChannel(chan);chan=null}if(on)chan=sb.channel('ronch').on('postgres_changes',{event:'*',schema:'public'},reloadSoon).subscribe()}
 (async()=>{
   S.wk=openWeek();
+  if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
   if(!window.supabase||!CFG.url||!CFG.key){S.loading=false;S.msg='noconfig';render();return}
   sb=window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
   sb.auth.onAuthStateChange((ev,session)=>{
     if(ev==='PASSWORD_RECOVERY')S.recovery=true;
     const had=S.session&&S.session.user.id,now=session&&session.user.id;
     S.session=session;S.uid=now||null;
-    if(had!==now){S.me=undefined;S.owner=false;S.mode='emp';S.modeSet=false;S.wk=openWeek();S.tgWk=null;live(!!now);if(now){S.loading=true;render();setTimeout(loadAll,0)}else{S.loading=false;render()}}
+    if(had!==now){S.me=undefined;S.owner=false;S.mode='emp';S.modeSet=false;S.wk=openWeek();S.tgWk=null;live(!!now);if(now){S.loading=true;render();setTimeout(loadAll,0);setTimeout(pushInit,800)}else{PUSH.st=null;S.loading=false;render()}}
     else render()});
   const {data}=await sb.auth.getSession();
   if(!data.session){S.loading=false;render()}
@@ -323,7 +326,7 @@ function emp(){
   if(S.acct.active===false||S.me.approved===false)return '<div class="band narrow"><h2>החשבון הושבת</h2><p>החשבון שלך במערכת הושבת על ידי מנהל הסניף. לפרטים פנה למנהל.</p><button data-act="logout">יציאה</button></div>';
   let h=`<div class="band"><div class="hd" style="margin-bottom:12px"><h2 style="margin:0">שלום ${esc(S.me.name)}</h2><span class="chips"><button class="ghost" data-act="editMe">עריכת פרטים</button><button class="ghost" data-act="logout">יציאה</button></span></div>`;
   if(S.edit==='me')h+=meForm();
-  h+=lateBanner()+swapsForEmp();
+  h+=pushCard(S.edit==='me')+lateBanner()+swapsForEmp();
   h+=`<div class="tabs"><button class="${S.etab==='av'?'on':''}" data-act="etab" data-v="av">זמינות שבועית</button><button class="${S.etab==='lv'?'on':''}" data-act="etab" data-v="lv">בקשת חופש</button></div>`;
   return h+(S.etab==='lv'?empLeave():empAvail());
 }
@@ -411,7 +414,7 @@ function dash(){
   const ow=openWeek(),st=S.staff.filter(s=>active(s)&&s.role!=='manager'),done=st.filter(s=>((S.availAll[s.id]||{}).weeks||{})[ow]),not=st.filter(s=>!done.includes(s));
   const R=allReqs(),c=k=>R.filter(r=>r.st===k).length,ev=events(),nw=ev.filter(e=>e.t>S.seen);
   const pd=pendingStaff();let h=backupDue()?`<div class="warn"><b>לא נעשה גיבוי מהמכשיר הזה בשבוע האחרון.</b> מומלץ להוריד גיבוי פעם בשבוע. <button class="x" data-act="backup">הורדת גיבוי עכשיו</button></div>`:'';h+=pd.length?`<div class="warn"><b>${pd.length} נרשמים חדשים ממתינים לאישור שלך:</b> ${pd.map(s=>esc(s.name)).join(', ')} <button class="x" data-act="tab" data-v="staff">לאישור</button></div>`:'';
-  h+=swapsForMgr();
+  h+=pushCard(true)+swapsForMgr();
   {const L3=S.staff.filter(s=>active(s)&&latesOf(s.id).length>=MAXLATE);if(L3.length)h+=`<div class="warn"><b>הגיעו ל-${MAXLATE} איחורים החודש, צריך לתאם שיחה:</b> ${L3.map(s=>esc(s.name)+' ('+latesOf(s.id).length+')').join(', ')}</div>`}
   h+=`<h2>מחזור ההגשה הפתוח: שבוע ${fmtD(ow)} עד ${fmtD(addDays(ow,6))}</h2><p class="mute" style="margin-top:-6px">ההגשה נסגרת אוטומטית ביום רביעי ${fmtD(deadline(ow))} ב-13:00 שעון ישראל (נותרו ${left(ow)}).</p>`;
   h+=`<div class="tiles"><div class="tile"><b>${done.length}</b>הגישו זמינות</div><div class="tile ${not.length?'hot':''}"><b>${not.length}</b>עוד לא הגישו</div>
@@ -444,6 +447,42 @@ function subsTab(){
   return h}
 function curCells(){return (S.mode==='mgr'?(S.sched&&S.sched.cells):(S.pub&&S.pub.cells))||{}}
 const cellsOf=d=>curCells()[d]||[];
+/* ---------- phone notifications (Web Push) ---------- */
+const PUSH={};
+const isIOS=()=>/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+const standalone=()=>navigator.standalone===true||!!(window.matchMedia&&matchMedia('(display-mode: standalone)').matches);
+const pushSup=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const pushHidden=()=>{try{return localStorage.getItem('ronch_push_hide')==='1'}catch(e){return false}};
+function b64uBytes(s){s=s.replace(/-/g,'+').replace(/_/g,'/');while(s.length%4)s+='=';const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
+const swReady=()=>Promise.race([navigator.serviceWorker.ready,new Promise((_,j)=>setTimeout(()=>j(new Error('sw timeout')),8000))]);
+async function pushSave(sub){const j=sub.toJSON();const {error}=await sb.rpc('save_push_sub',{ep:j.endpoint,k:j.keys.p256dh,a:j.keys.auth,agent:navigator.userAgent.slice(0,200)});if(error)throw error}
+async function pushInit(){const uid=S.uid;if(!uid)return;
+  try{const r=await sb.rpc('push_public_key');PUSH.key=r&&!r.error?r.data:null;
+    if(!pushSup()){PUSH.st='nosup'}else{
+      const reg=await swReady();PUSH.reg=reg;const sub=await reg.pushManager.getSubscription();
+      PUSH.st=Notification.permission==='denied'?'denied':(sub&&Notification.permission==='granted')?'on':'off';
+      if(PUSH.st==='on')await pushSave(sub)}}
+  catch(e){PUSH.st=PUSH.st||(pushSup()?'off':'nosup')}
+  if(S.uid===uid)render()}
+async function pushOn(){
+  const perm=await Notification.requestPermission();
+  if(perm!=='granted'){PUSH.st=perm==='denied'?'denied':'off';if(perm==='denied')S.msg='ההתראות נחסמו. אפשר לאפשר אותן בהגדרות של הטלפון או הדפדפן.';return}
+  if(!PUSH.key){const r=await sb.rpc('push_public_key');PUSH.key=r.data}
+  if(!PUSH.key){S.msg='ההתראות עוד לא מוכנות בשרת. נסה שוב מאוחר יותר.';return}
+  const reg=PUSH.reg||await swReady();PUSH.reg=reg;
+  let sub=await reg.pushManager.getSubscription();
+  if(!sub)sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64uBytes(PUSH.key)});
+  await pushSave(sub);PUSH.st='on';PUSH.just=true;PUSH.note='🔔 ההתראות הופעלו! מעכשיו ההודעות יקפצו בטלפון.'}
+function pushCard(force){const st=PUSH.st;if(!st)return '';
+  if(st==='on')return (force||PUSH.just)?`<div class="pushc on"><span>${esc(PUSH.note||'🔔 ההתראות פעילות במכשיר הזה')}</span><span class="chips"><button class="x" data-act="pushTest">התראת ניסיון</button><button class="x" data-act="pushOff">כיבוי</button></span></div>`:'';
+  if(!force&&pushHidden())return '';
+  const what=S.mode==='mgr'?'כל הגשת משמרות, בקשת חופש, בקשת חילוף, נרשם חדש ועוד':'פרסום הסידור, חילופים, אישור חופש ותזכורת להגשה';let inner;
+  if(st==='nosup'&&isIOS()&&!standalone())inner=`<b>רוצה התראות לטלפון? 🔔</b><div>באייפון צריך קודם להוסיף את האתר למסך הבית: בספארי לוחצים על כפתור השיתוף, בוחרים "הוספה למסך הבית", ופותחים את האתר מהאייקון החדש. שם יופיע כפתור להפעלת ההתראות.</div>`;
+  else if(st==='nosup')inner=`<b>הדפדפן הזה לא תומך בהתראות.</b><div>באנדרואיד פותחים את האתר בכרום. באייפון צריך iOS 16.4 ומעלה, ולהוסיף את האתר למסך הבית.</div>`;
+  else if(st==='denied')inner=`<b>ההתראות חסומות במכשיר הזה.</b><div>כדי לקבל התראות צריך לאפשר אותן לאתר בהגדרות של הטלפון או הדפדפן, ואז לרענן את הדף.</div>`;
+  else inner=`<b>קבלת התראות לטלפון 🔔</b><div>הודעה קופצת כמו בוואטסאפ על ${what}.</div><div class="chips"><button class="pri" data-act="pushOn">הפעלת התראות</button>${force?'':'<button class="ghost" data-act="pushHide">לא עכשיו</button>'}</div>`;
+  if(st!=='off'&&!force)inner+=`<div class="chips"><button class="ghost x" data-act="pushHide">הבנתי</button></div>`;
+  return `<div class="pushc card">${inner}</div>`}
 const monthKey=()=>ilToday().slice(0,7);
 function latesOf(id){const m=monthKey();return (S.lates||[]).filter(l=>l.user_id===id&&String(l.day).slice(0,7)===m).sort((a,b)=>String(a.day).localeCompare(String(b.day)))}
 const MAXLATE=3;
@@ -746,7 +785,12 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   case 'forgot':{const f=S.form;if(!f.auEmail){S.msg='כתוב את המייל שלך';break}
     const {error}=await sb.auth.resetPasswordForEmail(f.auEmail.trim(),{redirectTo:location.origin+location.pathname});if(error){S.msg=errMsg(error);break}S.auth='sent';S.ok='אם המייל רשום, נשלח אליו קישור לבחירת סיסמה חדשה.';break}
   case 'setPass':{if((S.form.newPass||'').length<6){S.msg='לפחות 6 תווים';break}const {error}=await sb.auth.updateUser({password:S.form.newPass});if(error){S.msg=errMsg(error);break}S.recovery=false;S.form={};S.ok='הסיסמה עודכנה';break}
-  case 'logout':await sb.auth.signOut();S.form={};S.auth='login';break;
+  case 'pushOn':try{await pushOn()}catch(e){S.msg='לא הצלחנו להפעיל התראות: '+errMsg(e)}break;
+  case 'pushOff':try{const reg=PUSH.reg||await swReady(),sub=await reg.pushManager.getSubscription();if(sub){await sb.rpc('drop_push_sub',{ep:sub.endpoint});await sub.unsubscribe()}PUSH.st='off';PUSH.just=false;PUSH.note=''}catch(e){S.msg=errMsg(e)}break;
+  case 'pushTest':{const {error}=await sb.rpc('push_test');if(error)S.msg=errMsg(error);else{PUSH.just=true;PUSH.note='נשלחה התראת ניסיון. היא אמורה לקפוץ תוך כמה שניות.'}break}
+  case 'pushHide':try{localStorage.setItem('ronch_push_hide','1')}catch(e){}break;
+  case 'logout':try{const rg=PUSH.reg,sb0=rg&&await rg.pushManager.getSubscription();if(sb0)await sb.rpc('drop_push_sub',{ep:sb0.endpoint})}catch(e){}
+    await sb.auth.signOut();S.form={};S.auth='login';break;
   case 'reload':await loadAll();return;
   case 'mode':S.mode=ds.v;S.modeSet=true;S.wk=openWeek();S.tgWk=null;subWeek();break;
   case 'tab':S.tab=ds.v;S.edit=null;break;
