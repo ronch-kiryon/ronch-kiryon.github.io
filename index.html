@@ -78,6 +78,10 @@ textarea{min-height:76px}
 .slot:last-child{border-bottom:0}
 .slot .t{font:500 15px Rubik,sans-serif;direction:ltr;text-align:right;overflow-wrap:anywhere;line-height:1.25}
 .slot .nm{font-weight:700}
+.slot .ctx{display:block;font-size:13px;font-weight:700;color:var(--bad);line-height:1.3}
+.slot input.ctx{min-height:32px;font-size:14px;padding:4px 8px;margin-top:4px;width:100%;font-weight:400;color:var(--ink)}
+.lateb{border-radius:14px;padding:12px 14px;margin:0 0 14px;border:1px solid}.lateb.w{background:#FAEEDA;border-color:#EF9F27;color:#633806}.lateb.b{background:#FCEBEB;border-color:#E24B4A;color:#791F1F}
+.swapc{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 12px;background:var(--card)}
 .slot.me .nm{background:var(--wheat);color:#2b1d14;border-radius:8px;padding:0 8px;justify-self:start}
 .slot select{margin:0;min-height:40px;padding:6px 8px;font-size:15px}
 .miss{color:var(--bad);font-weight:700;font-size:14px}
@@ -193,6 +197,9 @@ const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k
 function errMsg(e){const m=String((e&&(e.message||e.error_description))||e||'');
   if(/owner account is protected/i.test(m))return 'את החשבון של בעל האתר אי אפשר לשנות או להשבית.';
   if(/only the owner can change roles/i.test(m))return 'רק בעל האתר יכול לתת או להסיר הרשאת מנהל.';
+  if(/swap not open/i.test(m))return 'הבקשה כבר טופלה או בוטלה.';
+  if(/pick a volunteer/i.test(m))return 'צריך לבחור מתנדב/ת מהרשימה.';
+  if(/swap_one_open|duplicate key/i.test(m))return 'כבר ביקשת חילוף למשמרת הזו.';
   if(/row-level security|not allowed|permission denied|violates/i.test(m))return 'אין הרשאה לפעולה הזאת. ייתכן שההגשה כבר נסגרה או שהחשבון הושבת.';
   if(/Invalid login credentials/i.test(m))return 'המייל או הסיסמה לא נכונים.';
   if(/already registered|already been registered/i.test(m))return 'המייל הזה כבר רשום. אפשר להיכנס או לאפס סיסמה.';
@@ -228,7 +235,7 @@ async function loadAll(){
   if(!S.session){render();return}
   const seq=++loadSeq;
   try{
-    const [pr,st,av,hi,ul,lv,ps,ox]=await Promise.all([fetchAll('profiles'),sb.from('settings').select('data').eq('id',1).maybeSingle(),fetchAll('availability'),fetchAll('availability_history','id'),fetchAll('unlocks'),fetchAll('leave_requests'),fetchAll('published_schedules'),fetchAll('off_exempt').catch(()=>[])]);
+    const [pr,st,av,hi,ul,lv,ps,ox,lt,sw,so]=await Promise.all([fetchAll('profiles'),sb.from('settings').select('data').eq('id',1).maybeSingle(),fetchAll('availability'),fetchAll('availability_history','id'),fetchAll('unlocks'),fetchAll('leave_requests'),fetchAll('published_schedules'),fetchAll('off_exempt').catch(()=>[]),fetchAll('lates').catch(()=>[]),fetchAll('swap_requests').catch(()=>[]),fetchAll('swap_offers').catch(()=>[])]);
     if(st.error)throw st.error;
     const me=pr.find(p=>p.id===S.uid);
     let sc=[],mst=null;
@@ -254,6 +261,7 @@ async function loadAll(){
     S.pubAll={};ps.forEach(p=>S.pubAll[p.week]={cells:p.cells,notes:p.notes||{},t:ms(p.published_at)});
     S.schedAll={};sc.forEach(x=>S.schedAll[x.week]={cells:x.cells,targets:x.targets,notes:x.notes||{},published:x.published,t:ms(x.updated_at)});
     S.seen=mst?ms(mst.seen):0;
+    S.lates=lt;S.swaps=sw;S.swOffers=so;
     syncWeek();S.loading=false;
   }catch(e){if(seq!==loadSeq)return;S.loading=false;S.msg=errMsg(e)}
   render()}
@@ -315,6 +323,7 @@ function emp(){
   if(S.acct.active===false||S.me.approved===false)return '<div class="band narrow"><h2>החשבון הושבת</h2><p>החשבון שלך במערכת הושבת על ידי מנהל הסניף. לפרטים פנה למנהל.</p><button data-act="logout">יציאה</button></div>';
   let h=`<div class="band"><div class="hd" style="margin-bottom:12px"><h2 style="margin:0">שלום ${esc(S.me.name)}</h2><span class="chips"><button class="ghost" data-act="editMe">עריכת פרטים</button><button class="ghost" data-act="logout">יציאה</button></span></div>`;
   if(S.edit==='me')h+=meForm();
+  h+=lateBanner()+swapsForEmp();
   h+=`<div class="tabs"><button class="${S.etab==='av'?'on':''}" data-act="etab" data-v="av">זמינות שבועית</button><button class="${S.etab==='lv'?'on':''}" data-act="etab" data-v="lv">בקשת חופש</button></div>`;
   return h+(S.etab==='lv'?empLeave():empAvail());
 }
@@ -402,6 +411,8 @@ function dash(){
   const ow=openWeek(),st=S.staff.filter(s=>active(s)&&s.role!=='manager'),done=st.filter(s=>((S.availAll[s.id]||{}).weeks||{})[ow]),not=st.filter(s=>!done.includes(s));
   const R=allReqs(),c=k=>R.filter(r=>r.st===k).length,ev=events(),nw=ev.filter(e=>e.t>S.seen);
   const pd=pendingStaff();let h=backupDue()?`<div class="warn"><b>לא נעשה גיבוי מהמכשיר הזה בשבוע האחרון.</b> מומלץ להוריד גיבוי פעם בשבוע. <button class="x" data-act="backup">הורדת גיבוי עכשיו</button></div>`:'';h+=pd.length?`<div class="warn"><b>${pd.length} נרשמים חדשים ממתינים לאישור שלך:</b> ${pd.map(s=>esc(s.name)).join(', ')} <button class="x" data-act="tab" data-v="staff">לאישור</button></div>`:'';
+  h+=swapsForMgr();
+  {const L3=S.staff.filter(s=>active(s)&&latesOf(s.id).length>=MAXLATE);if(L3.length)h+=`<div class="warn"><b>הגיעו ל-${MAXLATE} איחורים החודש, צריך לתאם שיחה:</b> ${L3.map(s=>esc(s.name)+' ('+latesOf(s.id).length+')').join(', ')}</div>`}
   h+=`<h2>מחזור ההגשה הפתוח: שבוע ${fmtD(ow)} עד ${fmtD(addDays(ow,6))}</h2><p class="mute" style="margin-top:-6px">ההגשה נסגרת אוטומטית ביום רביעי ${fmtD(deadline(ow))} ב-13:00 שעון ישראל (נותרו ${left(ow)}).</p>`;
   h+=`<div class="tiles"><div class="tile"><b>${done.length}</b>הגישו זמינות</div><div class="tile ${not.length?'hot':''}"><b>${not.length}</b>עוד לא הגישו</div>
    <button class="tile ${c('pending')?'hot':''}" data-act="lf" data-v="pending"><b>${c('pending')}</b>חופשות ממתינות</button><button class="tile" data-act="lf" data-v="approved"><b>${c('approved')}</b>חופשות שאושרו</button><button class="tile" data-act="lf" data-v="rejected"><b>${c('rejected')}</b>חופשות שנדחו</button></div>`;
@@ -433,12 +444,36 @@ function subsTab(){
   return h}
 function curCells(){return (S.mode==='mgr'?(S.sched&&S.sched.cells):(S.pub&&S.pub.cells))||{}}
 const cellsOf=d=>curCells()[d]||[];
+const monthKey=()=>ilToday().slice(0,7);
+function latesOf(id){const m=monthKey();return (S.lates||[]).filter(l=>l.user_id===id&&String(l.day).slice(0,7)===m).sort((a,b)=>String(a.day).localeCompare(String(b.day)))}
+const MAXLATE=3;
+function lateBanner(){const n=latesOf(S.uid).length;if(!n)return '';const first=String(S.me.name||'').split(' ')[0];
+  if(n>=MAXLATE)return `<div class="lateb b"><b>הגעת ל-${n} איחורים החודש</b><div style="font-size:15px;margin-top:4px">המנהל יתאם איתך שיחה בהקדם. הספירה מתאפסת ב-1 לחודש.</div></div>`;
+  return `<div class="lateb w"><b>היי ${esc(first)}, ${n===1?'איחרת פעם אחת':'איחרת '+n+' פעמים'} החודש</b><div style="font-size:15px;margin-top:4px">${MAXLATE-n===1?'נשאר לך עוד איחור אחד':'נשארו לך עוד '+(MAXLATE-n)+' איחורים'} החודש. ${latesOf(S.uid).map(l=>short(l.day)).join(', ')}.</div></div>`}
+const swLabel=r=>`${DAYS[r.day]} ${short(addDays(r.week,r.day))} · ${OPTS[r.slot]?sName(OPTS[r.slot].s)+' '+OPTS[r.slot].a:''}`;
+const swFuture=r=>addDays(r.week,r.day)>=ilToday();
+const swOffersOf=id=>(S.swOffers||[]).filter(o=>o.request_id===id);
+const pubCellsFor=(wk,d)=>(((S.pubAll[wk]||{}).cells||{})[d]||[]);
+function swapsForEmp(){const open=(S.swaps||[]).filter(r=>r.status==='open'&&swFuture(r));let h='';
+  open.filter(r=>r.requester!==S.uid).forEach(r=>{const mine=swOffersOf(r.id).some(o=>o.user_id===S.uid),busy=pubCellsFor(r.week,r.day).some(x=>x.e===S.uid),lv=onLeave(S.uid,addDays(r.week,r.day));
+    h+=`<div class="swapc"><b>${esc(nameOf(r.requester))} מחפש/ת מחליף/ה</b><div style="margin:4px 0 8px">${swLabel(r)}</div>${busy?'<span class="mute">את/ה כבר משובץ/ת ביום הזה</span>':lv?'<span class="mute">את/ה בחופש ביום הזה</span>':mine?`<span class="ok">התנדבת להחליף. ממתין לאישור מנהל.</span> <button class="x" data-act="swUnoffer" data-id="${r.id}">ביטול ההתנדבות</button>`:`<button class="pri" data-act="swOffer" data-id="${r.id}">אני יכול/ה להחליף</button>`}</div>`});
+  (S.swaps||[]).filter(r=>swFuture(r)&&(r.requester===S.uid||r.chosen===S.uid)&&r.status!=='open'&&r.status!=='cancelled').forEach(r=>{
+    if(r.requester===S.uid)h+=`<div class="${r.status==='approved'?'good':'warn'}">${r.status==='approved'?`<b>החילוף שלך אושר:</b> ${esc(nameOf(r.chosen))} מחליף/ה אותך ב${swLabel(r)}.`:`<b>בקשת החילוף נדחתה</b> (${swLabel(r)}). המשמרת נשארת שלך.`}</div>`;
+    else if(r.status==='approved')h+=`<div class="good"><b>שובצת במקום ${esc(nameOf(r.requester))}:</b> ${swLabel(r)}.</div>`});
+  return h}
+function mySwapRow(d,x){const r=(S.swaps||[]).find(q=>q.week===S.wk&&q.day===+d&&q.slot===x.o&&q.requester===S.uid&&q.status==='open');
+  if(!r)return `<button class="x" data-act="swReq" data-d="${d}" data-o="${x.o}">בקשת חילוף</button>`;
+  const of=swOffersOf(r.id);const msg=`היי, אני מחפש/ת מחליף/ה ל${swLabel(r)}. מי שיכול/ה, אפשר לסמן באתר: ${location.origin+location.pathname}`;
+  return `<div style="font-size:14px;margin-top:4px"><span class="ok">${of.length?of.map(o=>esc(nameOf(o.user_id))).join(', ')+' יכול/ה להחליף. ממתין לאישור מנהל.':'ביקשת חילוף. מחכים למתנדב.'}</span> <a class="wa" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">שליחה לקבוצה</a> <button class="x" data-act="swCancel" data-id="${r.id}">ביטול הבקשה</button></div>`}
+function swapsForMgr(){const open=(S.swaps||[]).filter(r=>r.status==='open'&&swFuture(r));if(!open.length)return '';
+  return `<div class="card" style="margin-bottom:16px"><h3 style="margin:0 0 8px">בקשות חילוף (${open.length})</h3>${open.map(r=>{const of=swOffersOf(r.id);
+    return `<div class="swapc"><b>${esc(nameOf(r.requester))}</b> מבקש/ת חילוף · ${swLabel(r)}<div class="chips" style="margin-top:8px">${of.length?of.map(o=>`<button class="pri" data-act="swApprove" data-id="${r.id}" data-e="${o.user_id}">אישור: ${esc(nameOf(o.user_id))} מחליף/ה</button>`).join(''):'<span class="mute">עוד אין מתנדבים</span>'}<button class="danger" data-act="swReject" data-id="${r.id}">דחייה</button></div></div>`}).join('')}</div>`}
 function end830(d){const c=cellsOf(d);if(c.some(x=>x.o==='e330'))return '15:30';if(c.some(x=>x.o==='e430'))return '16:30';return null}
 function tLabel(o,d){const x=OPTS[o];if(!x)return '';if(o==='mor')return '';if(o==='mss')return 'צאת שבת–22:30';if(d!=null&&fri(d)&&(o==='m7'||o==='m830'))return x.a+'–15:00';const b=o==='m830'?(d==null?'15:30/16:30':(end830(d)||'15:30/16:30')):x.b;return x.a+'–'+b}
 function board(edit,meId){
   const ds=days(),ev=+S.cfg.ev||1,ms=['m7','m830',...(S.cfg.m10?['m10']:[])];
   return '<div class="grid">'+ds.map(d=>{const c=cellsOf(d);
-    const row=(o,x,opt)=>`<div class="slot ${x&&x.e===meId?'me':''}"><span class="t">${tLabel(o,d)}</span>${x?`<span class="nm">${esc(x.n||nameOf(x.e))}${edit?flags(x,d):''}</span>${edit?`<button class="x" data-act="rm" data-d="${d}" data-e="${x.e}" aria-label="הסר">הסר</button>`:'<span></span>'}`:
+    const row=(o,x,opt)=>`<div class="slot ${x&&x.e===meId?'me':''}"><span class="t">${tLabel(o,d)}</span>${x?`<span class="nm">${esc(x.n||nameOf(x.e))}${edit?flags(x,d):''}${edit?`<input class="ctx" data-ctxt="${d}|${x.e}|${x.o}" value="${esc(x.t||'')}" placeholder="למשל: עד 19:00" aria-label="טקסט מתחת לשם">`:x.t?`<span class="ctx">${esc(x.t)}</span>`:''}${!edit&&meId&&x.e===meId&&S.pub&&swFuture({week:S.wk,day:+d})?mySwapRow(d,x):''}</span>${edit?`<button class="x" data-act="rm" data-d="${d}" data-e="${x.e}" aria-label="הסר">הסר</button>`:'<span></span>'}`:
       edit?`<select data-add="${d}" data-o="${o}" aria-label="הוספת עובד">${opt}</select><span></span>`:`<span class="mute">—</span><span></span>`}</div>`;
     let h=`<div class="day"><div class="dh"><b>${DAYS[d]}</b><span>${dDate(S.wk,d)}</span></div>`,miss=0;
     const multi=(s,need,lbl)=>{const l=c.filter(y=>OPTS[y.o]&&OPTS[y.o].s===s);h+=`<span class="sec ${s}">${lbl}</span>`;l.forEach(x=>{h+=row(x.o,x)});
@@ -521,6 +556,8 @@ function staffTab(){
   const card=s=>{const a=S.accts[s.id]||{},ul=(a.unlock||{})[S.wk],wks=Object.keys((S.availAll[s.id]||{}).weeks||{}).length,ed=S.edit===s.id,f=S.form;
     return `<div class="card"><div class="hd"><b>${esc(s.name)}${s.role==='manager'?' <span class="tag">מנהל</span>':''}${dup.has(String(s.name).trim())?' <span class="flag">שם כפול</span>':''}</b><span class="mute">${esc(s.phone||'אין טלפון')}</span></div>
     <div class="mute" style="font-size:14px">נרשם ${fmtT(s.t)} · הגיש ב-${wks} שבועות</div>
+    ${(()=>{const L=latesOf(s.id);return `<div style="margin:8px 0;font-size:15px"><b>איחורים החודש: ${L.length}</b>${L.length>=MAXLATE?' <span class="flag">לתאם שיחה</span>':''}${L.map(l=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px"><span>${short(l.day)}${l.note?' · '+esc(l.note):''}</span><button class="x" data-act="lateDel" data-id="${l.id}">${S.confirm==='ld_'+l.id?'בטוח? לחץ שוב':'מחיקה'}</button></div>`).join('')}
+    ${S.lateFor===s.id?`<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><input id="lt_day" type="date" value="${esc(S.form.lt_day||ilToday())}" style="flex:1;min-width:140px"><input id="lt_note" placeholder="הערה (לא חובה)" value="${esc(S.form.lt_note||'')}" style="flex:1;min-width:140px"></div><div class="chips" style="margin-top:8px"><button class="pri" data-act="lateAdd" data-e="${s.id}">שמירת איחור</button><button data-act="lateFor" data-e="">ביטול</button></div>`:`<div class="chips" style="margin-top:6px"><button data-act="lateFor" data-e="${s.id}">סימון איחור</button></div>`}</div>`})()}
     ${ed?`<label>שם<input id="ed_name" value="${esc(f.ed_name??s.name)}"></label><label>טלפון<input id="ed_phone" inputmode="tel" value="${esc(f.ed_phone??(s.phone||''))}"></label><div class="chips"><button class="pri" data-act="saveStaff" data-e="${s.id}">שמירה</button><button data-act="editStaff" data-e="">ביטול</button></div>`:
     `<div class="chips"><button data-act="editStaff" data-e="${s.id}">עריכה</button>
     ${active(s)?`<button data-act="flex" data-e="${s.id}">${flexOn(s.id)?'שיבוץ חופשי: פעיל (לכיבוי)':'הפעלת שיבוץ חופשי'}</button>`:''}${active(s)?`<button data-act="unlock" data-e="${s.id}" ${lk?'':'disabled'}>${ul?'נעילה מחדש':'פתיחת עריכה'} לשבוע ${short(S.wk)}</button><button data-act="offEx" data-e="${s.id}">${(a.offEx||{})[S.wk]?'ביטול אישור מיוחד':'אישור מיוחד: יותר ימים לא זמינים'} לשבוע ${short(S.wk)}</button>`:''}
@@ -620,9 +657,9 @@ async function schedImage(){
       if(list===null){c.fillStyle='#e8e2da';c.fillRect(x0,y,CW,RH);return}
       const xs=list.filter(Boolean);if(!xs.length)return;
       const nm=xs.map(x=>x.n||nameOf(x.e)).join(', ');c.fillStyle='#2b1d14';
-      const sub=r.sub&&xs.length===1?r.sub(xs[0],d):'';
+      const sub=xs.length===1?(xs[0].t||(r.sub?r.sub(xs[0],d):'')):'';
       fitText(c,nm,CW-14,23,600);c.fillText(nm,x0+CW/2,y+RH/2-(sub?11:0));
-      if(sub){c.fillStyle='#c0392b';c.font='600 18px Rubik, Assistant, Arial, sans-serif';c.fillText(sub,x0+CW/2,y+RH/2+16)}});
+      if(sub){c.fillStyle='#c0392b';fitText(c,sub,CW-14,18,600);c.fillText(sub,x0+CW/2,y+RH/2+16)}});
     y+=RH});
   if(hasN){c.fillStyle='#fff';c.fillRect(M,y,W-M*2,NH);c.fillStyle='#c0392b';c.font='700 22px Rubik, Assistant, Arial, sans-serif';c.fillText('הערות',R-LW/2,y+NH/2);
     ds.forEach((d,i)=>{const t=String(notes[d]||'').trim();if(!t)return;fitText(c,t,CW-12,20,600);c.fillText(t,colX(i)+CW/2,y+NH/2)});y+=NH}
@@ -650,7 +687,7 @@ function cloneCells(){return JSON.parse(JSON.stringify((S.sched&&S.sched.cells)|
 function pubCells(){const c=cloneCells();Object.values(c).forEach(l=>l.forEach(x=>x.n=nameOf(x.e)));return c}
 function waText(){const ds=days();let t=`*סידור עבודה ${BR} ${dDate(S.wk,ds[0])} עד ${dDate(S.wk,ds[ds.length-1])}*\n`;
   ds.forEach(d=>{const c=cellsOf(d),m=c.filter(x=>OPTS[x.o]&&OPTS[x.o].s==='m').sort((a,b)=>OPTS[a.o].a.localeCompare(OPTS[b.o].a)),e=c.filter(x=>OPTS[x.o]&&OPTS[x.o].s==='e');
-    const xs=c.filter(x=>x.o==='mss'),ap=c.filter(x=>x.o==='a630');t+=`\n*${DAYS[d]} ${dDate(S.wk,d)}*\n`+(isWork(d)&&bakeOn()?`אפייה: ${ap.map(x=>nameOf(x.e)+' 06:30–14:30').join(', ')||'—'}\n`:'')+(isWork(d)&&fri(d)?`בוקר: ${m.map(x=>nameOf(x.e)+' '+tLabel(x.o,d)).join(', ')||'—'}\n`:isWork(d)?`בוקר: ${m.map(x=>nameOf(x.e)+' '+tLabel(x.o,d)).join(', ')||'—'}\nערב: ${e.map(x=>nameOf(x.e)+' '+tLabel(x.o,d)).join(', ')||'—'}\n`:'')+(d===6&&msOn()?`מוצ״ש (צאת שבת–22:30): ${xs.map(x=>nameOf(x.e)).join(', ')||'—'}\n`:'')});return t}
+    const xs=c.filter(x=>x.o==='mss'),ap=c.filter(x=>x.o==='a630');t+=`\n*${DAYS[d]} ${dDate(S.wk,d)}*\n`+(isWork(d)&&bakeOn()?`אפייה: ${ap.map(x=>nameOf(x.e)+' '+(x.t||'06:30–14:30')).join(', ')||'—'}\n`:'')+(isWork(d)&&fri(d)?`בוקר: ${m.map(x=>nameOf(x.e)+' '+(x.t||tLabel(x.o,d))).join(', ')||'—'}\n`:isWork(d)?`בוקר: ${m.map(x=>nameOf(x.e)+' '+(x.t||tLabel(x.o,d))).join(', ')||'—'}\nערב: ${e.map(x=>nameOf(x.e)+' '+(x.t||tLabel(x.o,d))).join(', ')||'—'}\n`:'')+(d===6&&msOn()?`מוצ״ש (צאת שבת–22:30): ${xs.map(x=>nameOf(x.e)+(x.t?' ('+x.t+')':'')).join(', ')||'—'}\n`:'')});return t}
 
 /* ---------- export ---------- */
 async function loadX(){if(window.XLSX)return window.XLSX;await new Promise((res,rej)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';s.onload=res;s.onerror=rej;document.head.appendChild(s)});return window.XLSX}
@@ -686,6 +723,7 @@ function backupDue(){let t=0;try{t=+localStorage.getItem('ronch_last_backup')||0
 document.addEventListener('input',e=>{const t=e.target;if(!t.id)return;S.form[t.id]=t.value;if(t.id==='note'&&!S.dirty){S.dirty=true}});
 document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='lvReason'||t.id==='excWho'){S.form[t.id]=t.value;render();return}
+  if(t.dataset.ctxt!==undefined){const [d,e2,o]=t.dataset.ctxt.split('|');const cells=cloneCells();const it=(cells[d]||[]).find(x=>x.e===e2&&x.o===o);if(it){const v=t.value.trim().slice(0,40);if(v)it.t=v;else delete it.t;saveSched({cells})}return}
   if(t.dataset.dnote!==undefined){const nn={...((S.sched&&S.sched.notes)||{})};const v=t.value.trim();if(v)nn[t.dataset.dnote]=v;else delete nn[t.dataset.dnote];saveSched({notes:nn});return}
   if(t.dataset.add===undefined||!t.value)return;
   const d=t.dataset.add,[id,o]=t.value.split('|'),cells=cloneCells();(cells[d]=cells[d]||[]).push({e:id,o});saveSched({cells})});
@@ -693,7 +731,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='auPa
 const busy=new Set();
 document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-act]');if(!b||b.disabled)return;const a=b.dataset.act,ds=b.dataset;
   if(busy.has(a))return;
-  S.msg='';if(a!=='cald'&&a!=='calm')S.ok='';if(!['clear','toggleActive','role','reject','delLeave','delAvail'].includes(a))S.confirm=null;
+  S.msg='';if(a!=='cald'&&a!=='calm')S.ok='';if(!['clear','toggleActive','role','reject','delLeave','delAvail','lateDel'].includes(a))S.confirm=null;
   const slow=['login','signup','forgot','setPass','submit','sendLeave','sendExc','decide','pub','saveMe','saveStaff','toggleActive','role','unlock'];
   if(slow.includes(a)){busy.add(a);b.disabled=true}
   try{switch(a){
@@ -784,6 +822,15 @@ document.addEventListener('click',async ev=>{const b=ev.target.closest('[data-ac
   case 'ev':saveCfg({ev:Math.min(6,Math.max(1,(+S.cfg.ev||1)+ +ds.n))});return;
   case 'm10':saveCfg({m10:!S.cfg.m10});return;
   case 'msT':saveCfg({ms:!msOn()});return;
+  case 'lateFor':S.lateFor=ds.e||null;S.form.lt_day=ilToday();S.form.lt_note='';break;
+  case 'lateAdd':{const day=S.form.lt_day||ilToday();if(!/^\d{4}-\d\d-\d\d$/.test(day)){S.msg='בחר תאריך';break}S.lateFor=null;await run(()=>sb.from('lates').insert({user_id:ds.e,day,note:(S.form.lt_note||'').trim().slice(0,80)}),'האיחור נשמר. העובד יראה אותו בכניסה הבאה.');break}
+  case 'lateDel':{if(S.confirm!=='ld_'+ds.id){S.confirm='ld_'+ds.id;break}S.confirm=null;await run(()=>sb.from('lates').delete().eq('id',ds.id),'הסימון נמחק');break}
+  case 'swReq':await run(()=>sb.from('swap_requests').insert({week:S.wk,day:+ds.d,slot:ds.o,requester:S.uid}),'בקשת החילוף נשלחה. אפשר לשלוח אותה גם לקבוצה בוואטסאפ.');break;
+  case 'swCancel':await run(()=>sb.from('swap_requests').update({status:'cancelled'}).eq('id',ds.id),'הבקשה בוטלה');break;
+  case 'swOffer':await run(()=>sb.from('swap_offers').insert({request_id:ds.id,user_id:S.uid}),'סימנת שאת/ה יכול/ה להחליף. המנהל יאשר.');break;
+  case 'swUnoffer':await run(()=>sb.from('swap_offers').delete().eq('request_id',ds.id).eq('user_id',S.uid),'ההתנדבות בוטלה');break;
+  case 'swApprove':await run(()=>sb.rpc('mgr_decide_swap',{rid:ds.id,approve:true,pick:ds.e}),'החילוף אושר והסידור עודכן');break;
+  case 'swReject':await run(()=>sb.rpc('mgr_decide_swap',{rid:ds.id,approve:false}),'בקשת החילוף נדחתה');break;
   case 'copyTxt':{try{await navigator.clipboard.writeText(ds.v);S.ok='ההודעה הועתקה. אפשר להדביק בקבוצה.'}catch(e){S.msg='לא הצלחתי להעתיק. אפשר להשתמש בכפתור הוואטסאפ.'}break}
   case 'maxWeek':saveCfg({maxWeek:Math.min(7,Math.max(0,maxWeek()+ +ds.n))});return;
   case 'maxOff':saveCfg({maxOff:Math.min(7,Math.max(0,maxOff()+ +ds.n))});return;
