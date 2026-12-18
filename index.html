@@ -243,7 +243,8 @@ async function loadAll(){
     if(st.error)throw st.error;
     const me=pr.find(p=>p.id===S.uid);
     let sc=[],mst=null;
-    if(me&&me.role==='manager'&&me.active&&me.approved!==false){sc=await fetchAll('schedules');const r=await sb.from('manager_state').select('seen').eq('user_id',S.uid).maybeSingle();mst=r.data}
+    if(me&&me.role==='manager'&&me.active&&me.approved!==false){sc=await fetchAll('schedules');const r=await sb.from('manager_state').select('seen').eq('user_id',S.uid).maybeSingle();mst=r.data;
+      try{const q=await sb.rpc('push_status');if(!q.error){const P={};(q.data||[]).forEach(x=>P[x.user_id]=x);S.pushSt=P}}catch(e){}}
     if(seq!==loadSeq)return;
     S.cfg={...DEF,...((st.data&&st.data.data)||{})};
     S.me=me||null;
@@ -591,14 +592,18 @@ function leaveTab(){
      ${r.st==='approved'||r.st==='rejected'?`<div class="chips">${waBtn(s.phone,full,'עדכון לעובד בוואטסאפ')}<button class="x" data-act="decide" data-u="${r.uid}" data-id="${r.id}" data-v="pending">החזרה להמתנה</button></div>`:''}
      <div class="chips">${S.confirm==='dl_'+r.id?`<span class="mute">למחוק את הבקשה לצמיתות?</span><button class="danger" data-act="delLeave" data-id="${r.id}">כן, למחוק</button><button class="x" data-act="noConfirm">ביטול</button>`:`<button class="x" data-act="delLeave" data-id="${r.id}">מחיקת הבקשה</button>`}</div></div>`}).join('')||'<p class="mute">אין בקשות בקטגוריה הזאת.</p>')+'</div></div>';
   return h}
+function pushBadge(id){if(!S.pushSt)return '';const r=S.pushSt[id];
+  return r?`<div class="ok" style="font-size:14px">🔔 התראות פעילות · ${esc(r.kinds||'')}</div>`:`<div class="mute" style="font-size:14px">🔕 עוד לא הפעיל/ה התראות</div>`}
+function pushSummary(act){if(!S.pushSt)return '';const on=act.filter(s=>S.pushSt[s.id]),off=act.filter(s=>!S.pushSt[s.id]);
+  return `<div class="note">🔔 <b>הפעילו התראות: ${on.length} מתוך ${act.length}</b>${off.length?`<div style="font-size:14px;margin-top:4px">עוד לא: ${off.map(s=>esc(s.name)).join(', ')}</div>`:' · כולם הפעילו!'}</div>`}
 function staffTab(){
   const pd=pendingStaff(),act=S.staff.filter(active),off=S.staff.filter(s=>!active(s)&&!pd.includes(s)),lk=isLockedWk(S.wk);
   let h=pd.length?`<h2>ממתינים לאישור (${pd.length})</h2><div class="grid" style="margin-bottom:24px">${pd.map(s=>`<div class="card" style="border-color:var(--wheat)"><div class="hd"><b>${esc(s.name)}</b><span class="mute">${esc(s.phone||'אין טלפון')}</span></div><div class="mute" style="font-size:14px">נרשם ${fmtT(s.t)}</div><div class="chips"><button class="pri" data-act="approve" data-e="${s.id}">אישור כעובד</button><button class="danger" data-act="reject" data-e="${s.id}">${S.confirm==='rej_'+s.id?'בטוח? לחץ שוב':'דחייה'}</button></div></div>`).join('')}</div>`:'';
-  h+=`<div class="note">${addHelp()}</div><h2>עובדים פעילים (${act.length})</h2><div class="grid">`;
+  h+=`<div class="note">${addHelp()}</div>${pushSummary(act)}<h2>עובדים פעילים (${act.length})</h2><div class="grid">`;
   const dup=new Set(S.staff.map(s=>String(s.name).trim()).filter((n,i,a)=>a.indexOf(n)!==i));
   const card=s=>{const a=S.accts[s.id]||{},ul=(a.unlock||{})[S.wk],wks=Object.keys((S.availAll[s.id]||{}).weeks||{}).length,ed=S.edit===s.id,f=S.form;
     return `<div class="card"><div class="hd"><b>${esc(s.name)}${s.role==='manager'?' <span class="tag">מנהל</span>':''}${dup.has(String(s.name).trim())?' <span class="flag">שם כפול</span>':''}</b><span class="mute">${esc(s.phone||'אין טלפון')}</span></div>
-    <div class="mute" style="font-size:14px">נרשם ${fmtT(s.t)} · הגיש ב-${wks} שבועות</div>
+    <div class="mute" style="font-size:14px">נרשם ${fmtT(s.t)} · הגיש ב-${wks} שבועות</div>${pushBadge(s.id)}
     ${(()=>{const L=latesOf(s.id);return `<div style="margin:8px 0;font-size:15px"><b>איחורים החודש: ${L.length}</b>${L.length>=MAXLATE?' <span class="flag">לתאם שיחה</span>':''}${L.map(l=>`<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px"><span>${short(l.day)}${l.note?' · '+esc(l.note):''}</span><button class="x" data-act="lateDel" data-id="${l.id}">${S.confirm==='ld_'+l.id?'בטוח? לחץ שוב':'מחיקה'}</button></div>`).join('')}
     ${S.lateFor===s.id?`<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><input id="lt_day" type="date" value="${esc(S.form.lt_day||ilToday())}" style="flex:1;min-width:140px"><input id="lt_note" placeholder="הערה (לא חובה)" value="${esc(S.form.lt_note||'')}" style="flex:1;min-width:140px"></div><div class="chips" style="margin-top:8px"><button class="pri" data-act="lateAdd" data-e="${s.id}">שמירת איחור</button><button data-act="lateFor" data-e="">ביטול</button></div>`:`<div class="chips" style="margin-top:6px"><button data-act="lateFor" data-e="${s.id}">סימון איחור</button></div>`}</div>`})()}
     ${ed?`<label>שם<input id="ed_name" value="${esc(f.ed_name??s.name)}"></label><label>טלפון<input id="ed_phone" inputmode="tel" value="${esc(f.ed_phone??(s.phone||''))}"></label><div class="chips"><button class="pri" data-act="saveStaff" data-e="${s.id}">שמירה</button><button data-act="editStaff" data-e="">ביטול</button></div>`:
