@@ -244,7 +244,7 @@ async function loadAll(){
     const me=pr.find(p=>p.id===S.uid);
     let sc=[],mst=null;
     if(me&&me.role==='manager'&&me.active&&me.approved!==false){sc=await fetchAll('schedules');const r=await sb.from('manager_state').select('seen').eq('user_id',S.uid).maybeSingle();mst=r.data;
-      try{const q=await sb.rpc('push_status');if(!q.error){const P={};(q.data||[]).forEach(x=>P[x.user_id]=x);S.pushSt=P}}catch(e){}}
+      if(me.is_owner)try{const q=await sb.rpc('push_status');if(!q.error){const P={};(q.data||[]).forEach(x=>P[x.user_id]=x);S.pushSt=P}}catch(e){}}
     if(seq!==loadSeq)return;
     S.cfg={...DEF,...((st.data&&st.data.data)||{})};
     S.me=me||null;
